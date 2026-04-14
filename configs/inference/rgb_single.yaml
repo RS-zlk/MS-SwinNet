@@ -1,0 +1,9 @@
+inference:
+  mode: rgb
+  experiment_type: rgb_only
+  checkpoint_path: /path/to/checkpoint.pth
+  output_dir: /path/to/output_dir
+  patch_size: 512
+  stride: 512
+  head_index: null
+  rgb_path: /path/to/rgb_image.tif

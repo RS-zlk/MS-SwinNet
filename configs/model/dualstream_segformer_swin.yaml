@@ -1,0 +1,9 @@
+model:
+  name: dual_stream
+  rgb_encoder: segformer_b0
+  ms_encoder: swin_tiny
+  fusion: concat_se
+  pretrained: true
+  disable_rgb: false
+  disable_ms: false
+  ms_band_mask: [1, 1, 1, 1, 1, 1, 1, 1]

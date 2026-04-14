@@ -1,0 +1,3 @@
+model:
+  name: segformer_b0
+  ignore_mismatched_sizes: true

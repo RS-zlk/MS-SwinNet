@@ -1,0 +1,28 @@
+experiment_name: Exp005_SETR_Tiny
+
+data:
+  root: data/mark/MSDS-Build_v12_dual
+  mode: rgb_only
+  num_classes: 3
+  rgb_size: 512
+  ms_size: 256
+
+model:
+  pretrained: false
+  name: setr_tiny
+  ignore_mismatched_sizes: true
+
+train:
+  epochs: 600
+  max_steps: 6000
+  warmup_steps: 300
+  batch_size: 24
+  num_workers: 8
+  grad_accum_steps: 2
+  early_patience: 40
+  checkpoint_interval: 20
+  learning_rate: 0.0006
+  lr_final: 0.00001
+  swa_ratio: 0.75
+  swa_lr: 0.00002
+  weight_decay: 0.0001

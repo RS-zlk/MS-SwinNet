@@ -1,0 +1,14 @@
+pandas
+openpyxl
+matplotlib
+rasterio
+albumentations
+einops
+monai
+torchcontrib
+scikit-image
+scikit-learn
+geopandas
+transformers
+PyYAML
+gdal

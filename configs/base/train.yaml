@@ -1,0 +1,12 @@
+train:
+  epochs: 300
+  batch_size: 4
+  num_workers: 8
+  grad_accum_steps: 8
+  early_patience: 20
+  checkpoint_interval: 10
+  learning_rate: 0.0006
+  lr_final: 0.00001
+  swa_ratio: 0.75
+  swa_lr: 0.00005
+  weight_decay: 0.0001

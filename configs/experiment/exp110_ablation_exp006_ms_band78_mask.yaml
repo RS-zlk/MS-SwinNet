@@ -1,0 +1,29 @@
+experiment_name: Exp110_Ablation_Exp006_MSBand78Mask
+
+data:
+  root: data/mark/MSDS-Build_v12_early11ch
+  mode: early_11ch
+  num_classes: 3
+  rgb_size: 512
+  ms_size: 256
+
+model:
+  pretrained: false
+  name: swin_upernet_tiny
+  ignore_mismatched_sizes: true
+  input_band_mask: [1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0]
+
+train:
+  epochs: 600
+  max_steps: 6000
+  warmup_steps: 300
+  batch_size: 24
+  num_workers: 8
+  grad_accum_steps: 2
+  early_patience: 40
+  checkpoint_interval: 20
+  learning_rate: 0.0006
+  lr_final: 0.00001
+  swa_ratio: 0.75
+  swa_lr: 0.00002
+  weight_decay: 0.0001

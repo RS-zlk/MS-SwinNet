@@ -1,0 +1,6 @@
+data:
+  root: /root/MS-SwinNet/Dataset
+  mode: dual
+  num_classes: 3
+  rgb_size: 512
+  ms_size: 256
