@@ -10,5 +10,7 @@ scikit-image
 scikit-learn
 geopandas
 transformers
+timm
 PyYAML
-gdal
+gdal #conda install -c conda-forge gdal
+thop

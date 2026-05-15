@@ -1,0 +1,35 @@
+experiment_name: Exp010_CFFormer_SMT_Tiny
+
+data:
+  root: data/Dataset
+  mode: dual
+  num_classes: 3
+  rgb_size: 512
+  ms_size: 256
+
+model:
+  name: cfformer
+  backbone_variant: smt_t
+  decoder_name: mlp_align
+  decoder_embed_dim: 256
+  pretrained: false
+  rgb_in_channels: 3
+  ms_in_channels: 8
+  disable_rgb: false
+  disable_ms: false
+  ms_band_mask: [1, 1, 1, 1, 1, 1, 1, 1]
+
+train:
+  epochs: 600
+  max_steps: 6000
+  warmup_steps: 300
+  batch_size: 12
+  num_workers: 8
+  grad_accum_steps: 4
+  early_patience: 40
+  checkpoint_interval: 20
+  learning_rate: 0.0006
+  lr_final: 0.00001
+  swa_ratio: 0.75
+  swa_lr: 0.00002
+  weight_decay: 0.0001

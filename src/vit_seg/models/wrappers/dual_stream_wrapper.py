@@ -17,7 +17,9 @@ from ..fusion.concat_se import ConcatSEFusion
 class DualStreamConfigArgs:
     """Configuration for dual-stream model."""
 
+    architecture: str = "baseline"
     num_labels: int = 3
+    image_size: int = 512
     rgb_encoder: str = "segformer_b0"
     ms_encoder: str = "swin_tiny"
     fusion: str = "concat_se"
@@ -27,6 +29,9 @@ class DualStreamConfigArgs:
     ms_band_mask: Sequence[int] | None = None
     rgb_in_channels: int = 3
     ms_in_channels: int = 8
+    backbone_variant: str = "smt_t"
+    decoder_name: str = "mlp_align"
+    decoder_embed_dim: int = 256
 
 
 class SimpleDecodeHead(nn.Module):

@@ -1,7 +1,7 @@
 experiment_name: Exp109_Ablation_Exp006_MSBand56Mask
 
 data:
-  root: data/mark/MSDS-Build_v12_early11ch
+  root: data/Dataset
   mode: early_11ch
   num_classes: 3
   rgb_size: 512

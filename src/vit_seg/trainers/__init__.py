@@ -12,4 +12,3 @@ __all__ = [
     "evaluate_accuracy_gpu",
     "train_with_early_stopping",
 ]
-

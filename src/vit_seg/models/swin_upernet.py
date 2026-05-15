@@ -81,11 +81,12 @@ class SwinUperNetSingleOutput(nn.Module):
 
     def forward(self, x: Tensor) -> Tensor:  # type: ignore[override]
         if x.ndim != 4:
-            raise ValueError(f"Expected a 4D input tensor, got {tuple(x.shape)}.")
+            raise ValueError(f"Expected a 4D input tensor, got shape {tuple(x.shape)}.")
         expected_channels = int(getattr(self.model.config, "num_channels", x.shape[1]))
         if x.shape[1] != expected_channels:
             raise ValueError(
-                f"Expected {expected_channels} input channels, got {x.shape[1]} for shape {tuple(x.shape)}."
+                f"Expected {expected_channels} input channels, got {x.shape[1]} "
+                f"for input shape {tuple(x.shape)}."
             )
         outputs = self.model(pixel_values=x)
         logits = outputs.logits

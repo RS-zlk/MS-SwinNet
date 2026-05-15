@@ -1,7 +1,7 @@
 experiment_name: Exp004_SegFormer_RGBOnly
 
 data:
-  root: /root/MS-SwinNet/Dataset
+  root: data/Dataset
   mode: rgb_only
   num_classes: 3
   rgb_size: 512

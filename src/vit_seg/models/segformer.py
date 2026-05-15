@@ -74,6 +74,7 @@ class SegFormerSingleOutput(nn.Module):
     def forward(self, x: Tensor) -> Tensor:  # type: ignore[override]
         outputs = self.model(pixel_values=x)
         logits = outputs.logits
+
         if logits.shape[-2:] != x.shape[-2:]:
             logits = F.interpolate(
                 logits,

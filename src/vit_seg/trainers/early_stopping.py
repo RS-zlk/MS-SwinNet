@@ -190,17 +190,22 @@ class EarlyStopping:
         self.early_stop = False
 
     def __call__(self, score: float) -> None:
+
         if self.best_score is None:
             self.best_score = score
             return
 
+
         if (self.mode == "max" and score <= self.best_score + self.delta) or (
             self.mode == "min" and score >= self.best_score - self.delta
         ):
+
             self.counter += 1
             if self.counter >= self.patience:
+
                 self.early_stop = True
         else:
+
             self.best_score = score
             self.counter = 0
 
@@ -550,10 +555,11 @@ def train_with_early_stopping(
     final_model_path = artifacts.checkpoint_dir / "final_model.pth"
     torch.save(net, final_model_path)
 
+
     if swa_start > 0 and _has_swa_buffer(optimizer):
-        print("\nBuilding final SWA model...")
+        print("\nBuilding and saving the final SWA model...")
         optimizer.swap_swa_sgd()
-        print("Updating BatchNorm statistics. This may take a few minutes...")
+        print("Updating BatchNorm statistics (this may take a few minutes)...")
         _update_bn_stats(train_iter, net, devices[0])
         final_swa_path = artifacts.checkpoint_dir / "final_model_swa.pth"
         torch.save(net, final_swa_path)

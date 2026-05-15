@@ -59,6 +59,7 @@ class Attention(nn.Module):
     ) -> None:
         super().__init__()
         inner_dim = dim_head * heads
+
         project_out = not (heads == 1 and dim_head == dim)
 
         self.heads = heads
@@ -66,6 +67,7 @@ class Attention(nn.Module):
 
         self.attend = nn.Softmax(dim=-1)
         self.dropout = nn.Dropout(dropout)
+
 
         self.to_qkv = nn.Linear(dim, inner_dim * 3, bias=False)
         self.to_out = (
@@ -75,16 +77,22 @@ class Attention(nn.Module):
         )
 
     def forward(self, x: Tensor) -> Tensor:  # type: ignore[override]
+
         qkv = self.to_qkv(x).chunk(3, dim=-1)
+
         q, k, v = map(
             lambda t: rearrange(t, "b n (h d) -> b h n d", h=self.heads),
             qkv,
         )
 
+
         dots = torch.matmul(q, k.transpose(-1, -2)) * self.scale
 
+
         attn = self.dropout(self.attend(dots))
+
         out = torch.matmul(attn, v)
+
         out = rearrange(out, "b h n d -> b n (h d)")
         return self.to_out(out)
 
@@ -103,9 +111,10 @@ class Transformer(nn.Module):
     ) -> None:
         super().__init__()
         if out_indices[-1] != depth - 1:
-            raise ValueError("The last value in out_indices must be depth - 1.")
+            raise ValueError("The last value in `out_indices` must be `depth - 1` to emit final-layer features.")
 
         self.out_indices = out_indices
+
         self.layers = nn.ModuleList(
             [
                 nn.ModuleList(
@@ -122,8 +131,11 @@ class Transformer(nn.Module):
         outputs: list[Tensor] = []
 
         for index, (attn, ff) in enumerate(self.layers):
+
             x = attn(x) + x
+
             x = ff(x) + x
+
 
             if index in self.out_indices:
                 outputs.append(x)
@@ -153,7 +165,7 @@ class ViT(nn.Module):
         patch_height, patch_width = pair(patch_size)
 
         if image_height % patch_height != 0 or image_width % patch_width != 0:
-            raise ValueError("Input size must be divisible by patch size.")
+            raise ValueError("Input spatial dimensions must be divisible by the patch size.")
 
         num_patches = (image_height // patch_height) * \
             (image_width // patch_width)
@@ -189,16 +201,22 @@ class ViT(nn.Module):
         )
 
     def forward(self, img: Tensor) -> list[Tensor]:  # type: ignore[override]
+
         x = self.to_patch_embedding(img)
         batch_size, num_tokens, _ = x.shape
 
+
         cls_tokens = repeat(self.cls_token, "1 1 d -> b 1 d", b=batch_size)
         x = torch.cat((cls_tokens, x), dim=1)
+
         x = x + self.pos_embedding[:, : num_tokens + 1]
         x = self.dropout(x)
 
+
         outputs = self.transformer(x)
+
         for index, transformer_out in enumerate(outputs):
+
             outputs[index] = self.rearrange_to_feature(
                 transformer_out[:, 1:, :])
         return outputs
@@ -209,30 +227,35 @@ class PUPHead(nn.Module):
     def __init__(self, num_classes: int) -> None:
         super().__init__()
 
+
         self.up_stage_1 = nn.Sequential(
             nn.Conv2d(1024, 256, 3, padding=1),
             nn.BatchNorm2d(256),
             nn.ReLU(),
             nn.Upsample(scale_factor=2, mode="bilinear", align_corners=True),
         )
+
         self.up_stage_2 = nn.Sequential(
             nn.Conv2d(256, 256, 3, padding=1),
             nn.BatchNorm2d(256),
             nn.ReLU(),
             nn.Upsample(scale_factor=2, mode="bilinear", align_corners=True),
         )
+
         self.up_stage_3 = nn.Sequential(
             nn.Conv2d(256, 256, 3, padding=1),
             nn.BatchNorm2d(256),
             nn.ReLU(),
             nn.Upsample(scale_factor=2, mode="bilinear", align_corners=True),
         )
+
         self.up_stage_4 = nn.Sequential(
             nn.Conv2d(256, 256, 3, padding=1),
             nn.BatchNorm2d(256),
             nn.ReLU(),
             nn.Upsample(scale_factor=2, mode="bilinear", align_corners=True),
         )
+
 
         self.cls_seg = nn.Conv2d(256, num_classes, kernel_size=3, padding=1)
 
@@ -263,6 +286,7 @@ class SETR(nn.Module):
     ) -> None:
         super().__init__()
         self.out_indices = out_indices
+
         self.vit = ViT(
             image_size=image_size,
             patch_size=patch_size,
@@ -277,6 +301,7 @@ class SETR(nn.Module):
             out_indices=out_indices,
         )
 
+
         self.heads = nn.ModuleDict(
             {
                 f"head{index}": PUPHead(num_classes)
@@ -285,7 +310,9 @@ class SETR(nn.Module):
         )
 
     def forward(self, x: Tensor) -> list[Tensor]:  # type: ignore[override]
+
         vit_outputs = self.vit(x)
+
         outputs: list[Tensor] = []
         for pos, index in enumerate(self.out_indices):
             pred = self.heads[f"head{index}"](vit_outputs[pos])
@@ -299,7 +326,7 @@ if __name__ == "__main__":
     setr = SETR(
         num_classes=3,
         image_size=256,
-        patch_size=256 // 16,
+        patch_size=256 // 16,  # patch_size = 16
         dim=1024,
         depth=24,
         heads=16,

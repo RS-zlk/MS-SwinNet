@@ -1,7 +1,7 @@
 experiment_name: Exp112_Ablation_SwinMSOnly_Single
 
 data:
-  root: data/mark/MSDS-Build_v12_early11ch
+  root: data/Dataset
   mode: early_11ch
   num_classes: 3
   rgb_size: 512

@@ -28,6 +28,7 @@ __all__ = [
     "run_inference",
 ]
 
+
 EQ_MEANS = [
     0.46228077,
     0.42474278,
@@ -55,6 +56,7 @@ EQ_STDS = [
     0.11139709,
     0.12145782,
 ]
+
 
 COLOR_MAP = np.array(
     [
@@ -111,13 +113,14 @@ def _select_decoder(head_module: nn.Module, head_index: Optional[int]) -> nn.Mod
                 continue
 
     if not index_to_key:
-        raise ValueError("No decoder heads found under `heads` (expected names like head{index}).")
+        raise ValueError("No decoder heads were found in `heads` (expected names like `head{index}`).")
 
     target_index = head_index if head_index is not None else max(index_to_key.keys())
     key = index_to_key.get(target_index)
     if key is None:
         raise KeyError(
-            f"Decoder head {target_index} not found. Available indices: {sorted(index_to_key.keys())}."
+            f"Decoder head index {target_index} was not found. "
+            f"Available indices: {sorted(index_to_key.keys())}."
         )
 
     return children[key]
@@ -164,6 +167,7 @@ def load_pruned_model(
 #     stride: int = 512,
 #     device: Optional[torch.device] = None,
 # ) -> np.ndarray:
+
 #     device = device or torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
 #     transform = create_transform()
 
@@ -197,9 +201,11 @@ def load_pruned_model(
 
 
 def _get_gaussian_2d_mask(patch_size: int, sigma_scale: float = 0.125) -> np.ndarray:
+
     tmp = np.arange(patch_size) - (patch_size - 1.0) / 2.0
     sigma = patch_size * sigma_scale
     gauss_1d = np.exp(-0.5 * (tmp / sigma) ** 2)
+
     gauss_2d = np.outer(gauss_1d, gauss_1d)
     return gauss_2d.astype(np.float32)
 
@@ -218,30 +224,38 @@ def sliding_window_inference(
     height, width, _ = image_np.shape
     num_classes = len(CLASS_NAMES)  #
 
+
     prob_map = np.zeros((num_classes, height, width), dtype=np.float32)
     count_map = np.zeros((height, width), dtype=np.float32)
+
 
     weight_mask = _get_gaussian_2d_mask(patch_size)
 
     for top in range(0, height, stride):
         for left in range(0, width, stride):
+
             patch = image_np[top : top + patch_size, left : left + patch_size, :]
             patch_h, patch_w, _ = patch.shape
+
 
             pad_h, pad_w = patch_size - patch_h, patch_size - patch_w
             if pad_h > 0 or pad_w > 0:
                 patch = np.pad(patch, ((0, pad_h), (0, pad_w), (0, 0)), mode="reflect")
 
+
             input_tensor = transform(image=patch)["image"].unsqueeze(0).to(device)
             with torch.no_grad():
                 logits = model(input_tensor)
+
                 probs = torch.softmax(logits, dim=1).squeeze(0).cpu().numpy()
+
 
             actual_mask = weight_mask[:patch_h, :patch_w]
             prob_map[:, top : top + patch_h, left : left + patch_w] += (
                 probs[:, :patch_h, :patch_w] * actual_mask
             )
             count_map[top : top + patch_h, left : left + patch_w] += actual_mask
+
 
     count_map[count_map == 0] = 1.0
     final_prob = prob_map / count_map
@@ -336,10 +350,10 @@ def run_inference(
 
     model = load_pruned_model(checkpoint_path, device=device, head_index=head_index)
 
-    print(f"   Fusing image: {Path(rgb_path).name}")
+    print(f"   Loading fused image: {Path(rgb_path).name}")
     fused_image = load_and_fuse_high_precision(Path(rgb_path), Path(ms_path))
 
-    print(f"   Running sliding-window inference (patch={patch_size})...")
+    print(f"   Running sliding-window inference (patch: {patch_size})...")
     prediction = sliding_window_inference(
         model, fused_image, patch_size=patch_size, stride=stride, device=device
     )

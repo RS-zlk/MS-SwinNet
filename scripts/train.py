@@ -32,6 +32,7 @@ from vit_seg.models import (  # noqa: E402
     wrap_with_input_band_mask,
 )
 from vit_seg.trainers import TrainingArtifacts, train_with_early_stopping  # noqa: E402
+from vit_seg.utils.losses import DiceLoss, FocalLoss  # noqa: E402
 
 
 def _load_yaml(path: Path) -> dict:
@@ -125,8 +126,15 @@ def _build_model(cfg: dict) -> nn.Module:
     num_classes = int(cfg["data"]["num_classes"])
     if mode == "dual":
         model_cfg = cfg["model"]
+        architecture = (
+            "cfformer"
+            if model_cfg.get("name", "dual_stream").strip().lower() == "cfformer"
+            else "baseline"
+        )
         dual_cfg = DualStreamConfigArgs(
+            architecture=architecture,
             num_labels=num_classes,
+            image_size=int(cfg["data"].get("rgb_size", 512)),
             rgb_encoder=model_cfg.get("rgb_encoder", "segformer_b0"),
             ms_encoder=model_cfg.get("ms_encoder", "swin_tiny"),
             fusion=model_cfg.get("fusion", "concat_se"),
@@ -134,6 +142,11 @@ def _build_model(cfg: dict) -> nn.Module:
             disable_rgb=bool(model_cfg.get("disable_rgb", False)),
             disable_ms=bool(model_cfg.get("disable_ms", False)),
             ms_band_mask=model_cfg.get("ms_band_mask"),
+            rgb_in_channels=int(model_cfg.get("rgb_in_channels", 3)),
+            ms_in_channels=int(model_cfg.get("ms_in_channels", 8)),
+            backbone_variant=model_cfg.get("backbone_variant", "smt_t"),
+            decoder_name=model_cfg.get("decoder_name", "mlp_align"),
+            decoder_embed_dim=int(model_cfg.get("decoder_embed_dim", 256)),
         )
         return get_dual_stream_model(dual_cfg)
 
@@ -157,6 +170,54 @@ def _build_model(cfg: dict) -> nn.Module:
     return wrap_with_input_band_mask(model, cfg["model"].get("input_band_mask"))
 
 
+def _normalize_class_weights(
+    weights: list[float] | tuple[float, ...] | None,
+    num_classes: int,
+) -> torch.Tensor | None:
+    if weights is None:
+        return None
+    if len(weights) != num_classes:
+        raise ValueError(
+            f"loss.class_weights length must equal data.num_classes ({num_classes}), got {len(weights)}"
+        )
+    return torch.tensor(weights, dtype=torch.float32)
+
+
+def _build_loss_fn(cfg: dict, num_classes: int, device: torch.device) -> nn.Module:
+    loss_cfg = cfg.get("loss", {})
+    if loss_cfg is not None and not isinstance(loss_cfg, dict):
+        raise ValueError("loss must be a mapping when provided in experiment config.")
+
+    loss_cfg = loss_cfg or {}
+    loss_name = str(loss_cfg.get("name", "cross_entropy")).strip().lower()
+    ignore_index = int(loss_cfg.get("ignore_index", 255))
+    class_weights = _normalize_class_weights(loss_cfg.get("class_weights"), num_classes)
+
+    if loss_name in {"ce", "cross_entropy", "crossentropyloss"}:
+        loss_fn = nn.CrossEntropyLoss(ignore_index=ignore_index)
+    elif loss_name in {"weighted_ce", "weighted_cross_entropy", "weighted_crossentropyloss"}:
+        if class_weights is None:
+            raise ValueError("loss.class_weights is required when loss.name is weighted_ce.")
+        loss_fn = nn.CrossEntropyLoss(ignore_index=ignore_index, weight=class_weights)
+    elif loss_name in {"dice", "diceloss"}:
+        loss_fn = DiceLoss(
+            num_classes=num_classes,
+            ignore_index=ignore_index,
+            smooth=float(loss_cfg.get("smooth", 1e-6)),
+        )
+    elif loss_name in {"focal", "focalloss"}:
+        loss_fn = FocalLoss(
+            num_classes=num_classes,
+            alpha=class_weights,
+            gamma=float(loss_cfg.get("gamma", 2.0)),
+            ignore_index=ignore_index,
+        )
+    else:
+        raise ValueError(f"Unsupported loss.name: {loss_name}")
+
+    return loss_fn.to(device)
+
+
 def run_from_config(config_path: Path, seed_override: int | None = None) -> None:
     cfg = _load_yaml(config_path)
     runtime_cfg = _load_runtime_cfg(cfg)
@@ -165,6 +226,7 @@ def run_from_config(config_path: Path, seed_override: int | None = None) -> None
     runtime_cfg = _setup_reproducibility(runtime_cfg)
     device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
     root, (train_loader, val_loader) = _build_loaders(cfg)
+    num_classes = int(cfg["data"]["num_classes"])
     model = _build_model(cfg).to(device)
 
     learning_rate = float(cfg["train"]["learning_rate"])
@@ -207,7 +269,7 @@ def run_from_config(config_path: Path, seed_override: int | None = None) -> None
         optimizer._optimizer_step_post_hooks = {}
     optimizer.defaults = {"foreach": False}
 
-    loss_fn = nn.CrossEntropyLoss(ignore_index=255)
+    loss_fn = _build_loss_fn(cfg, num_classes=num_classes, device=device)
     base_exp_name = cfg.get("experiment_name", "Experiment")
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     exp_name = f"{base_exp_name}_{timestamp}"
@@ -230,6 +292,7 @@ def run_from_config(config_path: Path, seed_override: int | None = None) -> None
     print(f"Deterministic: {runtime_cfg['deterministic']}")
     print(f"AMP: {runtime_cfg['amp']}")
     print(f"Experiment name: {exp_name}")
+    print(f"Loss: {loss_fn.__class__.__name__}")
     print(f"Archived config: {archived_config}")
     print(f"Archived runtime: {archived_runtime}")
 

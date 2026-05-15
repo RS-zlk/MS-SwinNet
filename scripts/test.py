@@ -41,37 +41,16 @@ from vit_seg.models import (  # noqa: E402
 )
 
 EQ_MEANS = np.array(
-    [
-        0.46228077,
-        0.42474278,
-        0.39003485,
-        0.03842851,
-        0.09769974,
-        0.12223809,
-        0.13758446,
-        0.14578865,
-        0.18178815,
-        0.19130860,
-        0.20767183,
-    ],
+    [0.43923141, 0.40496016, 0.37233677, 0.04193605, 0.09761982, 0.11731505, 0.13014756, 0.14056871, 0.18265560, 0.19756609, 0.21414300],
     dtype=np.float32,
 )
 EQ_STDS = np.array(
-    [
-        0.26911613,
-        0.24443879,
-        0.22566450,
-        0.05679060,
-        0.07562155,
-        0.08540190,
-        0.09505997,
-        0.10092243,
-        0.10541128,
-        0.11139709,
-        0.12145782,
-    ],
+    [0.25363011, 0.22383724, 0.21052199, 0.06667221, 0.08889461, 0.09711252, 0.10549289, 0.11228640, 0.11532568, 0.12080228, 0.12907429],
     dtype=np.float32,
 )
+
+
+
 RGB_MEAN = EQ_MEANS[:3]
 RGB_STD = EQ_STDS[:3]
 MS_MEAN = EQ_MEANS[3:]
@@ -80,14 +59,14 @@ MS_SCALE = 10000.0
 
 DEFAULT_TEST_PATHS = {
     "dual": {
-        "rgb_dir": PROJECT_ROOT / "data/autodl-tmp/mark/MSDS-Build_v12_dual/test_images_RGB",
-        "ms_dir": PROJECT_ROOT / "data/autodl-tmp/mark/MSDS-Build_v12_dual/test_images_MS",
-        "label_dir": PROJECT_ROOT / "data/autodl-tmp/mark/MSDS-Build_v12_dual/test_labels",
+        "rgb_dir": PROJECT_ROOT / "data/exp_sets/KMaras_v1_gs_256/test_images_RGB",
+        "ms_dir": PROJECT_ROOT / "data/exp_sets/KMaras_v1_gs_256/test_images_MS",
+        "label_dir": PROJECT_ROOT / "data/exp_sets/KMaras_v1_gs_256/test_labels",
     },
     "early11ch": {
-        "rgb_dir": PROJECT_ROOT / "data/autodl-tmp/mark/MSDS-Build_v12_early11ch/test_images_RGB",
-        "ms_dir": PROJECT_ROOT / "data/autodl-tmp/mark/MSDS-Build_v12_early11ch/test_images_MS",
-        "label_dir": PROJECT_ROOT / "data/autodl-tmp/mark/MSDS-Build_v12_early11ch/test_labels",
+        "rgb_dir": PROJECT_ROOT / "data/exp_sets/KMaras_v1_gs_512/test_images_RGB",
+        "ms_dir": PROJECT_ROOT / "data/exp_sets/KMaras_v1_gs_512/test_images_MS",
+        "label_dir": PROJECT_ROOT / "data/exp_sets/KMaras_v1_gs_512/test_labels",
     },
 }
 
@@ -129,6 +108,57 @@ def _load_ms(path: Path) -> np.ndarray:
     return ms
 
 
+def _shift_image(
+    image: np.ndarray,
+    *,
+    shift_x: int = 0,
+    shift_y: int = 0,
+    fill_mode: str = "edge",
+    constant_value: float = 0.0,
+) -> np.ndarray:
+    """Shift HWC image without wrap-around artifacts."""
+    if shift_x == 0 and shift_y == 0:
+        return image
+
+    height, width = image.shape[:2]
+    out = np.empty_like(image)
+
+    if fill_mode == "constant":
+        out.fill(constant_value)
+    elif fill_mode == "edge":
+        out[...] = image[
+            min(max(-shift_y, 0), height - 1),
+            min(max(-shift_x, 0), width - 1),
+        ]
+    else:
+        raise ValueError(f"Unsupported fill_mode: {fill_mode}")
+
+    src_y0 = max(0, -shift_y)
+    src_y1 = min(height, height - shift_y) if shift_y >= 0 else height
+    dst_y0 = max(0, shift_y)
+    dst_y1 = dst_y0 + max(0, src_y1 - src_y0)
+
+    src_x0 = max(0, -shift_x)
+    src_x1 = min(width, width - shift_x) if shift_x >= 0 else width
+    dst_x0 = max(0, shift_x)
+    dst_x1 = dst_x0 + max(0, src_x1 - src_x0)
+
+    if dst_y1 > dst_y0 and dst_x1 > dst_x0:
+        out[dst_y0:dst_y1, dst_x0:dst_x1] = image[src_y0:src_y1, src_x0:src_x1]
+
+    if fill_mode == "edge":
+        if dst_y0 > 0:
+            out[:dst_y0, :, :] = out[dst_y0 : dst_y0 + 1, :, :]
+        if dst_y1 < height:
+            out[dst_y1:, :, :] = out[dst_y1 - 1 : dst_y1, :, :]
+        if dst_x0 > 0:
+            out[:, :dst_x0, :] = out[:, dst_x0 : dst_x0 + 1, :]
+        if dst_x1 < width:
+            out[:, dst_x1:, :] = out[:, dst_x1 - 1 : dst_x1, :]
+
+    return out
+
+
 def _load_label(path: Path) -> np.ndarray:
     if path.suffix.lower() in {".tif", ".tiff"}:
         with rasterio.open(path) as src:
@@ -145,8 +175,14 @@ class SegTestDataset(Dataset):
         rgb_dir: Path,
         label_dir: Path,
         ms_dir: Path | None = None,
+        ms_shift_x: int = 0,
+        ms_shift_y: int = 0,
+        ms_shift_fill: str = "edge",
     ) -> None:
         self.mode = mode
+        self.ms_shift_x = ms_shift_x
+        self.ms_shift_y = ms_shift_y
+        self.ms_shift_fill = ms_shift_fill
         rgb_map = _index_files(rgb_dir, IMAGE_SUFFIXES)
         label_map = _index_files(label_dir, IMAGE_SUFFIXES)
         requires_ms = mode in {"dual", "early_11ch", "single_11ch"}
@@ -178,6 +214,12 @@ class SegTestDataset(Dataset):
             if ms_path is None:
                 raise RuntimeError(f"MS file missing for sample: {rgb_path.name}")
             ms = _load_ms(ms_path)
+            ms = _shift_image(
+                ms,
+                shift_x=self.ms_shift_x,
+                shift_y=self.ms_shift_y,
+                fill_mode=self.ms_shift_fill,
+            )
             if self.mode == "dual":
                 feature = {
                     "rgb": torch.from_numpy(np.transpose(rgb, (2, 0, 1))).float(),
@@ -195,8 +237,15 @@ def _build_model_from_config(cfg: dict[str, Any]) -> nn.Module:
     num_classes = int(cfg["data"]["num_classes"])
     if mode == "dual":
         model_cfg = cfg["model"]
+        architecture = (
+            "cfformer"
+            if model_cfg.get("name", "dual_stream").strip().lower() == "cfformer"
+            else "baseline"
+        )
         dual_cfg = DualStreamConfigArgs(
+            architecture=architecture,
             num_labels=num_classes,
+            image_size=int(cfg["data"].get("rgb_size", 512)),
             rgb_encoder=model_cfg.get("rgb_encoder", "segformer_b0"),
             ms_encoder=model_cfg.get("ms_encoder", "swin_tiny"),
             fusion=model_cfg.get("fusion", "concat_se"),
@@ -204,6 +253,11 @@ def _build_model_from_config(cfg: dict[str, Any]) -> nn.Module:
             disable_rgb=bool(model_cfg.get("disable_rgb", False)),
             disable_ms=bool(model_cfg.get("disable_ms", False)),
             ms_band_mask=model_cfg.get("ms_band_mask"),
+            rgb_in_channels=int(model_cfg.get("rgb_in_channels", 3)),
+            ms_in_channels=int(model_cfg.get("ms_in_channels", 8)),
+            backbone_variant=model_cfg.get("backbone_variant", "smt_t"),
+            decoder_name=model_cfg.get("decoder_name", "mlp_align"),
+            decoder_embed_dim=int(model_cfg.get("decoder_embed_dim", 256)),
         )
         return get_dual_stream_model(dual_cfg)
 
@@ -249,7 +303,7 @@ def _load_model(checkpoint_path: Path, cfg: dict[str, Any], device: torch.device
         elif "model_state_dict" in ckpt and isinstance(ckpt["model_state_dict"], dict):
             state_dict = ckpt["model_state_dict"]
         elif all(isinstance(v, torch.Tensor) for v in ckpt.values()):
-            state_dict = ckpt
+            state_dict = ckpt  # assume raw state_dict
     if state_dict is None:
         raise ValueError(f"Unsupported checkpoint format: {checkpoint_path}")
 
@@ -295,17 +349,17 @@ def _infer_dataset_key(data_mode: str, user_dataset: str | None) -> str:
 
 
 def _candidate_dirs(default_path: Path) -> list[Path]:
-    # Keep the configured default first, then try common deployment layouts.
-    rel = default_path.relative_to(PROJECT_ROOT).as_posix()
-    # rel like: data/autodl-tmp/mark/... or data/mark/...
-    tail = rel.split("data/", 1)[-1]
-    cands = [
-        default_path,
-        PROJECT_ROOT / "data" / "mark" / "/".join(tail.split("/")[2:]),
-        Path("/root/autodl-tmp") / "/".join(tail.split("/")[1:]),
-        Path("/autodl-tmp") / "/".join(tail.split("/")[1:]),
-    ]
-    # Deduplicate while preserving order.
+    # Keep path resolution repository-local for open-source portability.
+    cands = [default_path]
+
+    try:
+        rel = default_path.relative_to(PROJECT_ROOT / "data")
+    except ValueError:
+        rel = None
+
+    if rel is not None:
+        cands.append(PROJECT_ROOT / rel)
+
     dedup: list[Path] = []
     seen: set[str] = set()
     for p in cands:
@@ -327,7 +381,10 @@ def _pick_existing_dir(path_arg: str | None, default_path: Path, name: str) -> P
         if p.is_dir():
             return p
     msg = "\n".join([f"  - {p}" for p in candidates])
-    raise FileNotFoundError(f"{name} not found. Tried:\n{msg}")
+    raise FileNotFoundError(
+        f"{name} not found. Tried:\n{msg}\n"
+        f"Pass --{name.replace('_', '-')} explicitly or place the dataset under the repository `data/` directory."
+    )
 
 
 def _resolve_dirs(args, dataset_key: str, data_mode: str) -> tuple[Path, Path | None, Path]:
@@ -338,6 +395,72 @@ def _resolve_dirs(args, dataset_key: str, data_mode: str) -> tuple[Path, Path | 
     if data_mode in {"dual", "early_11ch", "single_11ch"}:
         ms_dir = _pick_existing_dir(args.ms_dir, defaults["ms_dir"], "ms_dir")
     return rgb_dir, ms_dir, label_dir
+
+
+def _parse_sweep_values(raw: str | None) -> list[int]:
+    if raw is None:
+        return []
+    values: list[int] = []
+    for part in raw.split(","):
+        token = part.strip()
+        if not token:
+            continue
+        values.append(int(token))
+    if not values:
+        raise ValueError("--ms-shift-sweep was provided but no valid integers were found.")
+    return values
+
+
+def _build_shift_settings(
+    *,
+    data_mode: str,
+    ms_shift_x: int,
+    ms_shift_y: int,
+    ms_shift_sweep: list[int],
+    ms_shift_axis: str,
+) -> list[dict[str, int | str]]:
+    if data_mode == "rgb_only":
+        return [{"label": "rgb_only_no_shift", "shift_pixels": 0, "ms_shift_x": 0, "ms_shift_y": 0}]
+
+    if not ms_shift_sweep:
+        pixels = max(abs(ms_shift_x), abs(ms_shift_y))
+        return [
+            {
+                "label": f"dx{ms_shift_x}_dy{ms_shift_y}",
+                "shift_pixels": pixels,
+                "ms_shift_x": ms_shift_x,
+                "ms_shift_y": ms_shift_y,
+            }
+        ]
+
+    settings: list[dict[str, int | str]] = []
+    for pixels in ms_shift_sweep:
+        if ms_shift_axis == "x":
+            shift_x, shift_y = pixels, 0
+        elif ms_shift_axis == "y":
+            shift_x, shift_y = 0, pixels
+        else:
+            shift_x, shift_y = pixels, pixels
+        settings.append(
+            {
+                "label": f"{ms_shift_axis}_{pixels}px",
+                "shift_pixels": pixels,
+                "ms_shift_x": shift_x,
+                "ms_shift_y": shift_y,
+            }
+        )
+    return settings
+
+
+def _extract_focus_metrics(metrics: dict[str, Any]) -> dict[str, float]:
+    per_class_iou = metrics["per_class_iou"]
+    per_class_recall = metrics["per_class_recall"]
+    return {
+        "damaged_iou": float(per_class_iou[1]),
+        "damaged_recall": float(per_class_recall[1]),
+        "intact_iou": float(per_class_iou[2]),
+        "intact_recall": float(per_class_recall[2]),
+    }
 
 
 def _normalize_outputs(outputs):
@@ -461,6 +584,38 @@ def main() -> None:
     parser.add_argument("--num-workers", type=int, default=4)
     parser.add_argument("--device", type=str, default=None, help="e.g. cuda:0 or cpu")
     parser.add_argument("--output-json", type=str, default=None, help="Optional metrics json path.")
+    parser.add_argument(
+        "--ms-shift-x",
+        type=int,
+        default=0,
+        help="Shift MS image by N pixels along X at test time. Positive means right.",
+    )
+    parser.add_argument(
+        "--ms-shift-y",
+        type=int,
+        default=0,
+        help="Shift MS image by N pixels along Y at test time. Positive means down.",
+    )
+    parser.add_argument(
+        "--ms-shift-fill",
+        type=str,
+        choices=["edge", "constant"],
+        default="edge",
+        help="Boundary fill mode after MS shift.",
+    )
+    parser.add_argument(
+        "--ms-shift-sweep",
+        type=str,
+        default=None,
+        help="Comma-separated shift magnitudes, e.g. 0,1,2,3,4,5.",
+    )
+    parser.add_argument(
+        "--ms-shift-axis",
+        type=str,
+        choices=["x", "y", "xy"],
+        default="x",
+        help="Axis used with --ms-shift-sweep.",
+    )
     args = parser.parse_args()
 
     cfg = _load_yaml(Path(args.config))
@@ -473,82 +628,119 @@ def main() -> None:
         if args.device
         else torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
     )
-
-    dataset = SegTestDataset(
-        mode=data_mode,
-        rgb_dir=rgb_dir,
-        ms_dir=ms_dir,
-        label_dir=label_dir,
+    ms_shift_sweep = _parse_sweep_values(args.ms_shift_sweep)
+    shift_settings = _build_shift_settings(
+        data_mode=data_mode,
+        ms_shift_x=args.ms_shift_x,
+        ms_shift_y=args.ms_shift_y,
+        ms_shift_sweep=ms_shift_sweep,
+        ms_shift_axis=args.ms_shift_axis,
     )
-    loader = DataLoader(
-        dataset,
-        batch_size=args.batch_size,
-        shuffle=False,
-        num_workers=args.num_workers,
-        pin_memory=device.type == "cuda",
-    )
-
     checkpoints = _collect_checkpoints(args)
     all_results: list[dict[str, Any]] = []
     for ckpt in checkpoints:
         model = _load_model(ckpt, cfg, device)
-        metrics = evaluate(
-            model,
-            loader,
-            num_classes=int(cfg["data"]["num_classes"]),
-            device=device,
-        )
-        all_results.append({"checkpoint": str(ckpt), "metrics": metrics})
+        sweep_results: list[dict[str, Any]] = []
+        for shift_cfg in shift_settings:
+            dataset = SegTestDataset(
+                mode=data_mode,
+                rgb_dir=rgb_dir,
+                ms_dir=ms_dir,
+                label_dir=label_dir,
+                ms_shift_x=int(shift_cfg["ms_shift_x"]),
+                ms_shift_y=int(shift_cfg["ms_shift_y"]),
+                ms_shift_fill=args.ms_shift_fill,
+            )
+            loader = DataLoader(
+                dataset,
+                batch_size=args.batch_size,
+                shuffle=False,
+                num_workers=args.num_workers,
+                pin_memory=device.type == "cuda",
+            )
 
-        print("=" * 70)
-        print("Test Evaluation")
-        print("=" * 70)
-        print(f"Config: {args.config}")
-        print(f"Checkpoint: {ckpt}")
-        print(f"Mode: {data_mode}")
-        print(f"Dataset key: {dataset_key}")
-        print(f"RGB dir: {rgb_dir}")
-        print(f"MS dir: {ms_dir}")
-        print(f"Label dir: {label_dir}")
-        print(f"Images: {metrics['num_images']}")
-        print(f"Pixel Acc: {metrics['pixel_acc']:.6f}")
-        print(f"mIoU: {metrics['miou']:.6f}")
-        print(f"Macro Precision: {metrics['macro_precision']:.6f}")
-        print(f"Macro Recall: {metrics['macro_recall']:.6f}")
-        print(f"Macro F1: {metrics['macro_f1']:.6f}")
-        for idx, iou in enumerate(metrics["per_class_iou"]):
-            print(f"IoU[class_{idx}]: {iou:.6f}")
-        for idx, precision in enumerate(metrics["per_class_precision"]):
-            print(f"Precision[class_{idx}]: {precision:.6f}")
-        for idx, recall in enumerate(metrics["per_class_recall"]):
-            print(f"Recall[class_{idx}]: {recall:.6f}")
-        for idx, f1 in enumerate(metrics["per_class_f1"]):
-            print(f"F1[class_{idx}]: {f1:.6f}")
+            metrics = evaluate(
+                model,
+                loader,
+                num_classes=int(cfg["data"]["num_classes"]),
+                device=device,
+            )
+            sweep_item = {
+                "label": shift_cfg["label"],
+                "shift_pixels": int(shift_cfg["shift_pixels"]),
+                "ms_shift_x": int(shift_cfg["ms_shift_x"]),
+                "ms_shift_y": int(shift_cfg["ms_shift_y"]),
+                "metrics": metrics,
+                "focus_metrics": _extract_focus_metrics(metrics),
+            }
+            sweep_results.append(sweep_item)
 
-    if len(all_results) > 1:
+            print("=" * 70)
+            print("Test Evaluation")
+            print("=" * 70)
+            print(f"Config: {args.config}")
+            print(f"Checkpoint: {ckpt}")
+            print(f"Mode: {data_mode}")
+            print(f"Dataset key: {dataset_key}")
+            print(f"RGB dir: {rgb_dir}")
+            print(f"MS dir: {ms_dir}")
+            print(f"Label dir: {label_dir}")
+            print(
+                "MS shift: "
+                f"dx={shift_cfg['ms_shift_x']}, dy={shift_cfg['ms_shift_y']}, fill={args.ms_shift_fill}"
+            )
+            print(f"Images: {metrics['num_images']}")
+            print(f"Pixel Acc: {metrics['pixel_acc']:.6f}")
+            print(f"mIoU: {metrics['miou']:.6f}")
+            print(f"Macro Precision: {metrics['macro_precision']:.6f}")
+            print(f"Macro Recall: {metrics['macro_recall']:.6f}")
+            print(f"Macro F1: {metrics['macro_f1']:.6f}")
+            print(f"Damaged IoU: {sweep_item['focus_metrics']['damaged_iou']:.6f}")
+            print(f"Damaged Recall: {sweep_item['focus_metrics']['damaged_recall']:.6f}")
+            for idx, iou in enumerate(metrics["per_class_iou"]):
+                print(f"IoU[class_{idx}]: {iou:.6f}")
+            for idx, precision in enumerate(metrics["per_class_precision"]):
+                print(f"Precision[class_{idx}]: {precision:.6f}")
+            for idx, recall in enumerate(metrics["per_class_recall"]):
+                print(f"Recall[class_{idx}]: {recall:.6f}")
+            for idx, f1 in enumerate(metrics["per_class_f1"]):
+                print(f"F1[class_{idx}]: {f1:.6f}")
+
+        all_results.append({"checkpoint": str(ckpt), "sweeps": sweep_results})
+
+    if len(all_results) > 1 and len(shift_settings) == 1:
         keys = ["pixel_acc", "miou", "macro_precision", "macro_recall", "macro_f1"]
         print("=" * 70)
         print("Summary Across Checkpoints")
         print("=" * 70)
         print(f"Num checkpoints: {len(all_results)}")
         for key in keys:
-            vals = np.array([item["metrics"][key] for item in all_results], dtype=np.float64)
+            vals = np.array(
+                [item["sweeps"][0]["metrics"][key] for item in all_results],
+                dtype=np.float64,
+            )
             print(f"{key}: mean={vals.mean():.6f}, std={vals.std(ddof=0):.6f}")
 
     if args.output_json:
         out_path = Path(args.output_json)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         payload: dict[str, Any]
-        if len(all_results) == 1:
-            payload = all_results[0]["metrics"]
+        if len(all_results) == 1 and len(shift_settings) == 1:
+            payload = dict(all_results[0]["sweeps"][0]["metrics"])
             payload["checkpoint"] = all_results[0]["checkpoint"]
+            payload["ms_shift_x"] = all_results[0]["sweeps"][0]["ms_shift_x"]
+            payload["ms_shift_y"] = all_results[0]["sweeps"][0]["ms_shift_y"]
+            payload["focus_metrics"] = all_results[0]["sweeps"][0]["focus_metrics"]
         else:
-            keys = ["pixel_acc", "miou", "macro_precision", "macro_recall", "macro_f1"]
-            summary: dict[str, dict[str, float]] = {}
-            for key in keys:
-                vals = np.array([item["metrics"][key] for item in all_results], dtype=np.float64)
-                summary[key] = {"mean": float(vals.mean()), "std": float(vals.std(ddof=0))}
-            payload = {"results": all_results, "summary": summary}
+            payload = {
+                "config": args.config,
+                "dataset_key": dataset_key,
+                "mode": data_mode,
+                "ms_shift_fill": args.ms_shift_fill,
+                "shift_axis": args.ms_shift_axis if ms_shift_sweep else None,
+                "shift_values": ms_shift_sweep if ms_shift_sweep else None,
+                "results": all_results,
+            }
         out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         print(f"Saved metrics json: {out_path}")
 

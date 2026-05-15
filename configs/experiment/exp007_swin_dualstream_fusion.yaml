@@ -1,7 +1,7 @@
 experiment_name: Exp007_Swin_DualStream_Fusion
 
 data:
-  root: data/mark/MSDS-Build_v12_dual
+  root: data/Dataset
   mode: dual
   num_classes: 3
   rgb_size: 512

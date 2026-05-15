@@ -1,0 +1,11 @@
+inference:
+  mode: cfformer
+
+  checkpoint_path: /path/to/checkpoint.pth
+  output_dir: /path/to/output_dir
+
+  patch_size: 512
+  stride: 256
+
+  rgb_path: /path/to/rgb_image.tif
+  ms_path: /path/to/ms_image.tif

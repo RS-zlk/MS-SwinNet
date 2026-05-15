@@ -10,6 +10,7 @@ from .mask2former import Mask2FormerConfigArgs, Mask2FormerSingleOutput
 from .segformer import SegFormerConfigArgs, SegFormerSingleOutput
 from .setr import SETR
 from .swin_upernet import SwinUperNetConfigArgs, SwinUperNetSingleOutput
+from .wrappers.cfformer_wrapper import CFFormerWrapper
 from .wrappers.dual_stream_wrapper import DualStreamConfigArgs, DualStreamWrapper
 
 __all__ = ["get_model", "get_dual_stream_model", "wrap_with_input_band_mask"]
@@ -41,6 +42,8 @@ class InputBandMaskWrapper(nn.Module):
 
 
 def get_dual_stream_model(cfg: DualStreamConfigArgs) -> nn.Module:
+    if cfg.architecture.strip().lower() == "cfformer":
+        return CFFormerWrapper(cfg)
     return DualStreamWrapper(cfg)
 
 
@@ -99,7 +102,7 @@ def get_model(
     if key == "mask2former_tiny":
         if num_channels != 3:
             raise ValueError(
-                "Mask2Former currently supports 3-channel input only. Use rgb_only or SegFormer."
+                "Mask2Former currently supports only 3-channel inputs. Use `rgb_only` mode or SegFormer instead."
             )
         return Mask2FormerSingleOutput(
             Mask2FormerConfigArgs(
@@ -112,7 +115,7 @@ def get_model(
     if key == "mask2former_small":
         if num_channels != 3:
             raise ValueError(
-                "Mask2Former currently supports 3-channel input only. Use rgb_only or SegFormer."
+                "Mask2Former currently supports only 3-channel inputs. Use `rgb_only` mode or SegFormer instead."
             )
         return Mask2FormerSingleOutput(
             Mask2FormerConfigArgs(
@@ -137,7 +140,7 @@ def get_model(
         )
     raise ValueError(
         f"Unknown model name: {name}. "
-        "Available values: segformer_b0, segformer_b1, "
+        "Available options: segformer_b0, segformer_b1, "
         "swin_upernet_tiny, swin_upernet_small, "
         "mask2former_tiny, mask2former_small, "
         "setr_tiny."

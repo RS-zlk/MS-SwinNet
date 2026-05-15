@@ -1,0 +1,11 @@
+model:
+  name: cfformer
+  backbone_variant: smt_t
+  decoder_name: mlp_align
+  decoder_embed_dim: 256
+  pretrained: false
+  rgb_in_channels: 3
+  ms_in_channels: 8
+  ms_band_mask: [1, 1, 1, 1, 1, 1, 1, 1]
+  disable_rgb: false
+  disable_ms: false

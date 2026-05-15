@@ -85,13 +85,14 @@ def _select_decoder(head_module: nn.Module, head_index: Optional[int]) -> nn.Mod
                 continue
 
     if not index_to_key:
-        raise ValueError("No decoder heads found under `heads` (expected names like head{index}).")
+        raise ValueError("No decoder heads were found in `heads` (expected names like `head{index}`).")
 
     target_index = head_index if head_index is not None else max(index_to_key.keys())
     key = index_to_key.get(target_index)
     if key is None:
         raise KeyError(
-            f"Decoder head {target_index} not found. Available indices: {sorted(index_to_key.keys())}."
+            f"Decoder head index {target_index} was not found. "
+            f"Available indices: {sorted(index_to_key.keys())}."
         )
 
     return children[key]
@@ -267,7 +268,7 @@ def run_inference(
     print(f"   Loading image: {Path(rgb_path).name}")
     image = load_and_fuse_high_precision(Path(rgb_path))
 
-    print(f"   Running sliding-window inference (patch={patch_size})...")
+    print(f"   Running sliding-window inference (patch: {patch_size})...")
     prediction = sliding_window_inference(
         model, image, patch_size=patch_size, stride=stride, device=device
     )
