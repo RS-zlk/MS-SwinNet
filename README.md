@@ -1,5 +1,9 @@
 # MS-SwinNet
 
+[Paper (IEEE JSTARS)](https://ieeexplore.ieee.org/document/11552857) · [Dataset (Zenodo)](https://zenodo.org/records/20205336) · [Citation](#citation)
+
+This repository provides the code for the MS-SwinNet paper. The study uses **KMaras-MSBD**, a dataset of RGB and eight-band multispectral WorldView-2 imagery acquired after the 2023 Kahramanmaraş earthquakes in Türkiye.
+
 MS-SwinNet is a configuration-driven semantic segmentation project for earthquake building damage assessment. The repository unifies training, evaluation, and inference workflows for RGB-only, early-fusion RGB+MS, dual-stream, and CFFormer-style models.
 
 ## Highlights
@@ -180,4 +184,36 @@ For dual-stream and CFFormer inference, both `rgb_path` and `ms_path` are requir
 
 ## Citation
 
-If you use this repository in academic work, please cite your paper and describe the exact experiment configuration used.
+If you use this code, please cite the paper and specify the experiment configuration you used. If you use KMaras-MSBD, please cite both the paper and the dataset.
+
+### Paper
+
+L. Zhang, L. Chen, and J. Lu, “[MS-SwinNet: Early Fusion of RGB and Multispectral Imagery for Postearthquake Building Damage Segmentation](https://ieeexplore.ieee.org/document/11552857),” *IEEE Journal of Selected Topics in Applied Earth Observations and Remote Sensing*, vol. 19, pp. 19392–19409, 2026. DOI [10.1109/JSTARS.2026.3700171](https://doi.org/10.1109/JSTARS.2026.3700171).
+
+```bibtex
+@article{zhang2026msswinnet,
+  author  = {Zhang, Longkun and Chen, Liqiong and Lu, Jianzhong},
+  title   = {{MS-SwinNet}: Early Fusion of {RGB} and Multispectral Imagery for Postearthquake Building Damage Segmentation},
+  journal = {IEEE Journal of Selected Topics in Applied Earth Observations and Remote Sensing},
+  year    = {2026},
+  volume  = {19},
+  pages   = {19392--19409},
+  doi     = {10.1109/JSTARS.2026.3700171}
+}
+```
+
+### Dataset
+
+L. Zhang, “[KMaras-MSBD](https://zenodo.org/records/20205336),” Zenodo, 2026. [Dataset]. DOI [10.5281/zenodo.20205336](https://doi.org/10.5281/zenodo.20205336).
+
+```bibtex
+@misc{zhang2026kmarasmsbd,
+  author       = {Zhang, Longkun},
+  title        = {{KMaras-MSBD}},
+  year         = {2026},
+  howpublished = {Zenodo},
+  note         = {Dataset},
+  doi          = {10.5281/zenodo.20205336},
+  url          = {https://doi.org/10.5281/zenodo.20205336}
+}
+```
